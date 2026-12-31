@@ -102,101 +102,101 @@ export const CommandBar: React.FC<CommandBarProps> = ({
 
   return (
     <header className="safe-top relative z-30 border-b border-slate-200 bg-white shadow-xs">
-      {/* Row 1: Main Command Controls */}
+      {/* Row 1: Main Command Controls (clean stacked rows on mobile, single row on desktop) */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 pb-2">
-        {/* Brand + Search */}
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          <div className="flex shrink-0 items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-xs">
-              <GitFork className="h-4 w-4" />
-            </div>
-            <div className="leading-tight">
-              <h1 className="text-sm font-bold text-slate-900">しけいとうま 家系図</h1>
-              <p className="text-[11px] text-slate-500">{members.length}名</p>
-            </div>
+        {/* Brand */}
+        <div className="order-1 flex shrink-0 items-center gap-2">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-xs">
+            <GitFork className="h-4 w-4" />
           </div>
-
-          {/* Incremental Search */}
-          <div className="relative w-full max-w-xs sm:max-w-sm">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              ref={searchInputRef}
-              type="text"
-              value={searchQuery}
-              onFocus={() => setSearchFocused(true)}
-              onBlur={() => setTimeout(() => setSearchFocused(false), 160)}
-              onChange={(e) => onSearchChange(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && quickResults.length > 0) {
-                  onSelectMember(quickResults[0].id, true);
-                  setSearchFocused(false);
-                } else if (e.key === "Escape") {
-                  onSearchChange("");
-                  searchInputRef.current?.blur();
-                }
-              }}
-              placeholder="氏名・系統・年齢・グループで検索..."
-              className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pr-16 pl-8 text-base text-slate-800 placeholder-slate-400 transition focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100 focus:outline-none sm:text-xs"
-            />
-            {searchQuery && (
-              <div className="absolute top-1/2 right-2 flex -translate-y-1/2 items-center gap-1">
-                <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">
-                  {matchedMembers.length}件
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onSearchChange("")}
-                  className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-600"
-                  title="クリア"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            )}
-
-            {searchFocused && searchQuery.trim().length > 0 && (
-              <div className="absolute top-full left-0 z-50 mt-1 w-full overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg">
-                {quickResults.length === 0 ? (
-                  <div className="px-3 py-2 text-xs text-slate-500">一致するメンバーがいません</div>
-                ) : (
-                  <ul className="max-h-64 divide-y divide-slate-100 overflow-y-auto">
-                    {quickResults.map((m) => {
-                      const theme = getBranchTheme(m.branch);
-                      return (
-                        <li key={m.id}>
-                          <button
-                            type="button"
-                            onMouseDown={(e) => {
-                              e.preventDefault();
-                              onSelectMember(m.id, true);
-                              setSearchFocused(false);
-                            }}
-                            className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-indigo-50"
-                          >
-                            <div className="min-w-0">
-                              <div className="truncate font-semibold text-slate-800">{m.name}</div>
-                              <div className="truncate text-[10px] text-slate-500">
-                                {m.meta["グループ"] ?? "-"} ・ {m.meta["年齢"] ?? "-"}
-                              </div>
-                            </div>
-                            <span
-                              className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${theme.badgeBg} ${theme.badgeText}`}
-                            >
-                              {m.branch ?? "-"}
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
-            )}
+          <div className="leading-tight">
+            <h1 className="text-xs font-bold whitespace-nowrap text-slate-900 sm:text-sm">
+              しけいとうま 家系図
+            </h1>
+            <p className="text-[10px] text-slate-500 sm:text-[11px]">{members.length}名</p>
           </div>
         </div>
 
+        {/* Incremental Search: full-width dedicated row on mobile, inline flex-1 on desktop */}
+        <div className="relative order-3 w-full min-w-0 md:order-2 md:max-w-sm md:flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            ref={searchInputRef}
+            type="text"
+            value={searchQuery}
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => setTimeout(() => setSearchFocused(false), 160)}
+            onChange={(e) => onSearchChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && quickResults.length > 0) {
+                onSelectMember(quickResults[0].id, true);
+                setSearchFocused(false);
+              } else if (e.key === "Escape") {
+                onSearchChange("");
+                searchInputRef.current?.blur();
+              }
+            }}
+            placeholder="氏名・系統・年齢・グループで検索..."
+            className="w-full min-w-0 rounded-lg border border-slate-200 bg-slate-50 py-1.5 pr-16 pl-8 text-base text-slate-800 placeholder-slate-400 transition focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100 focus:outline-none md:text-xs"
+          />
+          {searchQuery && (
+            <div className="absolute top-1/2 right-2 flex -translate-y-1/2 items-center gap-1">
+              <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">
+                {matchedMembers.length}件
+              </span>
+              <button
+                type="button"
+                onClick={() => onSearchChange("")}
+                className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-600"
+                title="クリア"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
+          {searchFocused && searchQuery.trim().length > 0 && (
+            <div className="absolute top-full right-0 left-0 z-50 mt-1 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg">
+              {quickResults.length === 0 ? (
+                <div className="px-3 py-2 text-xs text-slate-500">一致するメンバーがいません</div>
+              ) : (
+                <ul className="max-h-64 divide-y divide-slate-100 overflow-y-auto">
+                  {quickResults.map((m) => {
+                    const theme = getBranchTheme(m.branch);
+                    return (
+                      <li key={m.id}>
+                        <button
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            onSelectMember(m.id, true);
+                            setSearchFocused(false);
+                          }}
+                          className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-indigo-50"
+                        >
+                          <div className="min-w-0">
+                            <div className="truncate font-semibold text-slate-800">{m.name}</div>
+                            <div className="truncate text-[10px] text-slate-500">
+                              {m.meta["グループ"] ?? "-"} ・ {m.meta["年齢"] ?? "-"}
+                            </div>
+                          </div>
+                          <span
+                            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${theme.badgeBg} ${theme.badgeText}`}
+                          >
+                            {m.branch ?? "-"}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
+
         {/* View Switcher */}
-        <div className="flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5">
+        <div className="order-2 flex shrink-0 items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 md:order-3">
           {(
             [
               { id: "tree", label: "ツリー", icon: GitFork },
@@ -210,13 +210,13 @@ export const CommandBar: React.FC<CommandBarProps> = ({
                 key={id}
                 type="button"
                 onClick={() => onViewModeChange(id)}
-                className={`flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                className={`flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium whitespace-nowrap transition sm:px-2.5 sm:text-xs ${
                   active
                     ? "bg-white text-indigo-700 shadow-xs"
                     : "text-slate-600 hover:text-slate-900"
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
+                <Icon className="hidden h-3.5 w-3.5 shrink-0 sm:block" />
                 <span>{label}</span>
               </button>
             );
@@ -224,7 +224,7 @@ export const CommandBar: React.FC<CommandBarProps> = ({
         </div>
 
         {/* Right Controls */}
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="order-4 flex w-full flex-wrap items-center justify-between gap-1.5 md:w-auto md:justify-end">
           {viewMode === "tree" && (
             <div className="flex items-center gap-1 border-r border-slate-200 pr-1.5">
               <button
