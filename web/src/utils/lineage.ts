@@ -490,3 +490,112 @@ export function buildCompactFamilyLayout(
     orphanAreaBounds,
   };
 }
+
+/**
+ * Extract 4-level numeric hierarchy `[g1, g2, g3, g4]` from a MemberNode's meta.
+ */
+export function getMemberLevels(member: MemberNode): [number, number, number, number] {
+  const keys = ["1世代", "2世代", "3世代", "4世代"] as const;
+  const nums = keys.map((k) => {
+    const v = member.meta[k];
+    if (typeof v === "number" && Number.isFinite(v)) return Math.trunc(v);
+    if (typeof v === "string" && /^\d+$/.test(v.trim())) return Number.parseInt(v.trim(), 10);
+    return null;
+  });
+
+  if (nums.every((n) => n !== null)) {
+    return nums as [number, number, number, number];
+  }
+
+  const gc = String(member.meta["グループ"] ?? "").trim();
+  if (/^\d{4}$/.test(gc)) {
+    return gc.split("").map((ch) => Number.parseInt(ch, 10)) as [number, number, number, number];
+  }
+
+  return [1, 0, 0, 0];
+}
+
+export interface AutoGroupResult {
+  levels: [number, number, number, number];
+  generation: number;
+  groupCode: string;
+  suggestedLastName: string;
+  note: string;
+}
+
+/**
+ * Automatically compute the next child group code under `parentMember`.
+ * Example: parent `1310` (gen 3) with existing children `1311`, `1312` -> `1313` (gen 4).
+ */
+export function computeChildGroupCode(
+  parentMember: MemberNode,
+  allMembers: MemberNode[]
+): AutoGroupResult {
+  const parentLevels = getMemberLevels(parentMember);
+  const parentGen = getGenerationNumber(parentMember.generation);
+  const childGen = Math.min(4, Math.max(2, parentGen + 1));
+  const targetIdx = childGen - 1; // 0-based index into [g1, g2, g3, g4]
+
+  let maxSibling = 0;
+  for (const m of allMembers) {
+    const lv = getMemberLevels(m);
+    let prefixMatches = true;
+    for (let i = 0; i < targetIdx; i++) {
+      if (lv[i] !== parentLevels[i]) {
+        prefixMatches = false;
+        break;
+      }
+    }
+    if (!prefixMatches) continue;
+
+    // Must be at childGen (digits after targetIdx are 0)
+    let trailingZero = true;
+    for (let j = targetIdx + 1; j < 4; j++) {
+      if (lv[j] !== 0) {
+        trailingZero = false;
+        break;
+      }
+    }
+    if (trailingZero && lv[targetIdx] > maxSibling) {
+      maxSibling = lv[targetIdx];
+    }
+  }
+
+  const nextLevels: [number, number, number, number] = [...parentLevels];
+  nextLevels[targetIdx] = maxSibling + 1;
+  for (let j = targetIdx + 1; j < 4; j++) {
+    nextLevels[j] = 0;
+  }
+
+  const groupCode = nextLevels.every((n) => n >= 0 && n <= 9)
+    ? nextLevels.join("")
+    : nextLevels.join("-");
+  const suggestedLastName = String(parentMember.meta["氏"] ?? "").trim();
+
+  return {
+    levels: nextLevels,
+    generation: childGen,
+    groupCode,
+    suggestedLastName,
+    note: `${parentMember.name} の第${maxSibling + 1}子として自動採番`,
+  };
+}
+
+/**
+ * Automatically compute the spouse group code for `partnerMember` (identical hierarchy & generation).
+ */
+export function computeSpouseGroupCode(partnerMember: MemberNode): AutoGroupResult {
+  const levels = getMemberLevels(partnerMember);
+  const generation = getGenerationNumber(partnerMember.generation);
+  const groupCode = levels.every((n) => n >= 0 && n <= 9) ? levels.join("") : levels.join("-");
+  const suggestedLastName = String(partnerMember.meta["氏"] ?? "").trim();
+
+  return {
+    levels,
+    generation,
+    groupCode,
+    suggestedLastName,
+    note: `${partnerMember.name} の配偶者として同一グループを設定`,
+  };
+}
+
