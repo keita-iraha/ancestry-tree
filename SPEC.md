@@ -118,8 +118,9 @@ export interface MembersPayload {
 
 ### `POST`（編集・追加・書き戻し：Phase 3）
 - リクエスト形式: `Content-Type: text/plain;charset=utf-8`、ボディは JSON 文字列 `{ action, token, ... }`
-  - `action: "addMember"` → `一覧` シート末尾へ追加（数式列を保護）、最新の `MembersPayload` を返却
-  - `action: "updateMember"` → 指定行の手入力列を更新（更新前に必要に応じてスプレッドシート内バックアップまたは変更履歴を記録）、最新の `MembersPayload` を返却
+  - `action: "addMember"` → `一覧` シート末尾（または空テンプレート行）へ追加（数式列を自動補完）、最新の `MembersPayload` を返却
+  - `action: "updateMember"` → 指定行の手入力列を更新（更新前に隠しバックアップシート `_backup_日時` を自動作成）、最新の `MembersPayload` を返却
+  - `action: "deleteMember"` → 氏名一致による行ズレ防止チェックと隠しバックアップ作成のうえ該当行を削除、最新の `MembersPayload` を返却
 - 保護仕様:
   - GAS の `ScriptProperties` に `EDIT_TOKEN` を設定し、一致しない `POST` は `{ ok: false, code: "UNAUTHORIZED" }` を返却して拒否する（未設定時は完全閲覧専用）。
   - 同時書き込み競合を防ぐため、GAS 標準の `LockService.getScriptLock()` を使用する。

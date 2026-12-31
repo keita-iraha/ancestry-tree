@@ -9,7 +9,7 @@ import {
   setStoredEditToken,
 } from "./api/client";
 import { CommandBar, type BranchOption } from "./components/CommandBar";
-import { InspectorDrawer } from "./components/InspectorDrawer";
+import { InspectorDrawer, type AddMemberPreset } from "./components/InspectorDrawer";
 import { MatrixView } from "./components/MatrixView";
 import { TableView } from "./components/TableView";
 import { TreeCanvas } from "./components/TreeCanvas";
@@ -41,6 +41,7 @@ export const App: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isAdding, setIsAdding] = useState(false);
+  const [addPreset, setAddPreset] = useState<AddMemberPreset | null>(null);
   const [focusRootMemberId, setFocusRootMemberId] = useState<string | null>(null);
   const [collapsedUnitIds, setCollapsedUnitIds] = useState<Set<string>>(() => new Set());
 
@@ -282,6 +283,30 @@ export const App: React.FC = () => {
     [editToken, gasUrl, showToast]
   );
 
+  const handleDeleteMember = useCallback(
+    async (row: number, expectedName: string) => {
+      setIsSaving(true);
+      try {
+        const res = await gasClient.deleteMember(row, expectedName, editToken, gasUrl);
+        setPayload(res.payload);
+        setSelectedId(null);
+        setFocusRootMemberId(null);
+        showToast(
+          "success",
+          `「${res.deletedName ?? expectedName}」を削除しました${
+            res.backupSheet ? `（バックアップ: ${res.backupSheet}）` : ""
+          }`
+        );
+      } catch (err) {
+        showToast("error", `削除失敗: ${err instanceof Error ? err.message : String(err)}`);
+        throw err;
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [editToken, gasUrl, showToast]
+  );
+
   // Initial Setup Screen when GAS URL is not configured yet
   if (!gasUrl) {
     return (
@@ -425,6 +450,7 @@ export const App: React.FC = () => {
         }}
         onOpenAddMember={() => {
           setSelectedId(null);
+          setAddPreset({ mode: "child" });
           setIsAdding(true);
         }}
         onFitView={() => setFitTrigger((v) => v + 1)}
@@ -495,12 +521,14 @@ export const App: React.FC = () => {
           edges={edges}
           headers={headers}
           isAdding={isAdding}
+          addPreset={addPreset}
           canEdit={isEditUnlocked}
           isSaving={isSaving}
           focusRootMemberId={focusRootMemberId}
           onClose={() => {
             setSelectedId(null);
             setIsAdding(false);
+            setAddPreset(null);
           }}
           onSelectMember={handleSelectMember}
           onRecenter={(id) => {
@@ -512,8 +540,13 @@ export const App: React.FC = () => {
             setBranchFilter("ALL");
             setFocusRootMemberId((curr) => (curr === id ? null : id));
           }}
+          onQuickAddRelative={(preset) => {
+            setAddPreset(preset);
+            setIsAdding(true);
+          }}
           onUpdateMember={handleUpdateMember}
           onAddMember={handleAddMember}
+          onDeleteMember={handleDeleteMember}
         />
       </div>
 

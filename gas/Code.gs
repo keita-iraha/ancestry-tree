@@ -681,13 +681,21 @@ function doPost(e) {
         }
       }
 
-      // Copy formulas from the previous data row if appending beyond existing template rows
-      if (insertRow > lastRow && lastRow > headerRowIdx + 1) {
-        sheet.getRange(lastRow, 1, 1, lastCol).copyTo(
-          sheet.getRange(insertRow, 1, 1, lastCol),
-          SpreadsheetApp.CopyPasteType.PASTE_NORMAL,
-          false
-        );
+      // Ensure formula columns (`＃`, `グループ`, `年齢`, `Concatinate`) are populated from previous data row
+      // (Covers both blank template rows like 67-70 that lack `グループ` formula and newly appended rows 71+)
+      if (insertRow > headerRowIdx + 1) {
+        var sourceFormulaRow = insertRow - 1;
+        var fKeys = Object.keys(FORMULA_COLUMNS);
+        for (var fi = 0; fi < fKeys.length; fi++) {
+          var fCol = headerColMap[fKeys[fi]];
+          if (!fCol) continue;
+          var targetCell = sheet.getRange(insertRow, fCol);
+          if (!targetCell.getFormula()) {
+            sheet
+              .getRange(sourceFormulaRow, fCol)
+              .copyTo(targetCell, SpreadsheetApp.CopyPasteType.PASTE_FORMULA, false);
+          }
+        }
       }
 
       var newKeys = Object.keys(newMeta);
@@ -704,6 +712,47 @@ function doPost(e) {
       return jsonResponse_({
         ok: true,
         insertedRow: insertRow,
+        backupSheet: backupName,
+        payload: buildMembersPayload_(),
+      });
+    }
+
+    if (action === "deleteMember") {
+      var delRow = Number(req.row);
+      var expectedName = String(req.expectedName || "").trim();
+      if (!delRow || delRow <= headerRowIdx + 1 || delRow > lastRow) {
+        throw new Error("削除対象の行番号が不正です: " + delRow);
+      }
+
+      // Row-shift protection: confirm the target row's name matches before deleting
+      var lnCol = headerColMap[COLUMN_MAP.lastName];
+      var fnCol = headerColMap[COLUMN_MAP.firstName];
+      var rowLn = lnCol ? normalizeCellValue_(values[delRow - 1][lnCol - 1]) : null;
+      var rowFn = fnCol ? normalizeCellValue_(values[delRow - 1][fnCol - 1]) : null;
+      var actualName = [rowLn, rowFn]
+        .filter(function (v) {
+          return v !== null && v !== undefined && String(v).trim() !== "";
+        })
+        .join(" ");
+
+      if (expectedName && actualName && actualName !== expectedName) {
+        throw new Error(
+          "安全のため削除を中止しました。指定行(Row " +
+            delRow +
+            ")の氏名が「" +
+            actualName +
+            "」になっており、画面上の「" +
+            expectedName +
+            "」と一致しません。画面を更新してから再度お試しください。"
+        );
+      }
+
+      sheet.deleteRow(delRow);
+      SpreadsheetApp.flush();
+      return jsonResponse_({
+        ok: true,
+        deletedRow: delRow,
+        deletedName: actualName || expectedName,
         backupSheet: backupName,
         payload: buildMembersPayload_(),
       });

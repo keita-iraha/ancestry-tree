@@ -1,17 +1,31 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
+  AlertTriangle,
+  Baby,
   Check,
   Crosshair,
   Edit3,
   Focus,
   Heart,
   Save,
+  Sparkles,
+  Trash2,
   UserPlus,
   Users,
   X,
 } from "lucide-react";
 import type { MemberNode, MetaValue, RelationEdge } from "../types";
-import { getBranchTheme, getGenerationNumber } from "../utils/lineage";
+import {
+  computeChildGroupCode,
+  computeSpouseGroupCode,
+  getBranchTheme,
+  getGenerationNumber,
+} from "../utils/lineage";
+
+export interface AddMemberPreset {
+  mode: "child" | "spouse" | "manual";
+  targetMemberId?: string;
+}
 
 interface InspectorDrawerProps {
   member: MemberNode | null;
@@ -19,6 +33,7 @@ interface InspectorDrawerProps {
   edges: RelationEdge[];
   headers: string[];
   isAdding: boolean;
+  addPreset: AddMemberPreset | null;
   canEdit: boolean;
   isSaving: boolean;
   focusRootMemberId: string | null;
@@ -26,8 +41,10 @@ interface InspectorDrawerProps {
   onSelectMember: (id: string, recenter?: boolean) => void;
   onRecenter: (id: string) => void;
   onToggleFocusRoot: (id: string) => void;
+  onQuickAddRelative: (preset: AddMemberPreset) => void;
   onUpdateMember: (row: number, meta: Record<string, MetaValue>) => Promise<void>;
   onAddMember: (meta: Record<string, MetaValue>) => Promise<void>;
+  onDeleteMember: (row: number, expectedName: string) => Promise<void>;
 }
 
 const FORMULA_HEADERS = new Set(["＃", "グループ", "年齢", "Concatinate"]);
@@ -89,6 +106,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
   edges,
   headers,
   isAdding,
+  addPreset,
   canEdit,
   isSaving,
   focusRootMemberId,
@@ -96,20 +114,168 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
   onSelectMember,
   onRecenter,
   onToggleFocusRoot,
+  onQuickAddRelative,
   onUpdateMember,
   onAddMember,
+  onDeleteMember,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [addMode, setAddMode] = useState<"child" | "spouse" | "manual">("child");
+  const [targetMemberId, setTargetMemberId] = useState<string>("");
   const [form, setForm] = useState<FormState>(() => buildFormFromMember(member, headers));
   const [formError, setFormError] = useState<string | null>(null);
 
-  useEffect(() => {
-    setForm(buildFormFromMember(isAdding ? null : member, headers));
-    setIsEditing(canEdit && isAdding);
-    setFormError(null);
-  }, [member, isAdding, canEdit, headers]);
-
   const memberById = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
+
+  // Parent candidates (generations 1..3, deduplicated by group code for clean dropdown)
+  const parentCandidates = useMemo(() => {
+    const byGroup = new Map<string, MemberNode[]>();
+    for (const m of members) {
+      if (getGenerationNumber(m.generation) >= 4) continue;
+      const gc = String(m.meta["グループ"] ?? m.id);
+      const list = byGroup.get(gc) ?? [];
+      list.push(m);
+      byGroup.set(gc, list);
+    }
+    return Array.from(byGroup.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([groupCode, ms]) => ({
+        representativeId: ms[0].id,
+        allIds: ms.map((x) => x.id),
+        groupCode,
+        generation: getGenerationNumber(ms[0].generation),
+        label: `${ms.map((x) => x.name).join("・")}（${getGenerationNumber(ms[0].generation)}世代 / ${groupCode}）`,
+      }));
+  }, [members]);
+
+  // Spouse candidates (sorted by generation & group)
+  const spouseCandidates = useMemo(() => {
+    return [...members]
+      .sort((a, b) => {
+        const ga = getGenerationNumber(a.generation);
+        const gb = getGenerationNumber(b.generation);
+        if (ga !== gb) return ga - gb;
+        return String(a.meta["グループ"] ?? "").localeCompare(String(b.meta["グループ"] ?? ""));
+      })
+      .map((m) => ({
+        id: m.id,
+        label: `${m.name}（${getGenerationNumber(m.generation)}世代 / ${String(m.meta["グループ"] ?? "-")}${
+          m.spouseIds.length > 0 ? "・既婚" : ""
+        }）`,
+      }));
+  }, [members]);
+
+  // Initialize form when switching selected member or opening Add mode
+  useEffect(() => {
+    setFormError(null);
+    setConfirmingDelete(false);
+    if (isAdding) {
+      const mode = addPreset?.mode ?? "child";
+      setAddMode(mode);
+      setIsEditing(canEdit);
+
+      let initialTarget = addPreset?.targetMemberId ?? "";
+      if (mode === "child") {
+        // Normalize target to representative ID of its couple group if available
+        const matchedCouple = parentCandidates.find((c) => c.allIds.includes(initialTarget));
+        initialTarget = matchedCouple?.representativeId ?? parentCandidates[0]?.representativeId ?? "";
+      } else if (mode === "spouse" && !initialTarget) {
+        initialTarget =
+          members.find((m) => m.spouseIds.length === 0)?.id ?? spouseCandidates[0]?.id ?? "";
+      }
+      setTargetMemberId(initialTarget);
+
+      const base = buildFormFromMember(null, headers);
+      const targetNode = initialTarget ? memberById.get(initialTarget) : undefined;
+      if (mode === "child" && targetNode) {
+        const auto = computeChildGroupCode(targetNode, members);
+        base.lastName = auto.suggestedLastName;
+        base.g1 = String(auto.levels[0]);
+        base.g2 = String(auto.levels[1]);
+        base.g3 = String(auto.levels[2]);
+        base.g4 = String(auto.levels[3]);
+        base.generation = String(auto.generation);
+      } else if (mode === "spouse" && targetNode) {
+        const auto = computeSpouseGroupCode(targetNode);
+        base.lastName = auto.suggestedLastName;
+        base.g1 = String(auto.levels[0]);
+        base.g2 = String(auto.levels[1]);
+        base.g3 = String(auto.levels[2]);
+        base.g4 = String(auto.levels[3]);
+        base.generation = String(auto.generation);
+      }
+      setForm(base);
+    } else {
+      setForm(buildFormFromMember(member, headers));
+      setIsEditing(false);
+    }
+  }, [member, isAdding, addPreset, canEdit, headers, members, memberById, parentCandidates, spouseCandidates]);
+
+  // Live auto-computed group code preview when in Add mode (child / spouse)
+  const autoGroupResult = useMemo(() => {
+    if (!isAdding || addMode === "manual") return null;
+    const targetNode = targetMemberId ? memberById.get(targetMemberId) : undefined;
+    if (!targetNode) return null;
+    return addMode === "child"
+      ? computeChildGroupCode(targetNode, members)
+      : computeSpouseGroupCode(targetNode);
+  }, [isAdding, addMode, targetMemberId, memberById, members]);
+
+  const handleAddModeChange = (nextMode: "child" | "spouse" | "manual") => {
+    setAddMode(nextMode);
+    if (nextMode === "child") {
+      const nextTarget = parentCandidates[0]?.representativeId ?? "";
+      setTargetMemberId(nextTarget);
+      const node = nextTarget ? memberById.get(nextTarget) : undefined;
+      if (node) {
+        const auto = computeChildGroupCode(node, members);
+        setForm((prev) => ({
+          ...prev,
+          lastName: prev.lastName || auto.suggestedLastName,
+          g1: String(auto.levels[0]),
+          g2: String(auto.levels[1]),
+          g3: String(auto.levels[2]),
+          g4: String(auto.levels[3]),
+          generation: String(auto.generation),
+        }));
+      }
+    } else if (nextMode === "spouse") {
+      const nextTarget =
+        members.find((m) => m.spouseIds.length === 0)?.id ?? spouseCandidates[0]?.id ?? "";
+      setTargetMemberId(nextTarget);
+      const node = nextTarget ? memberById.get(nextTarget) : undefined;
+      if (node) {
+        const auto = computeSpouseGroupCode(node);
+        setForm((prev) => ({
+          ...prev,
+          lastName: prev.lastName || auto.suggestedLastName,
+          g1: String(auto.levels[0]),
+          g2: String(auto.levels[1]),
+          g3: String(auto.levels[2]),
+          g4: String(auto.levels[3]),
+          generation: String(auto.generation),
+        }));
+      }
+    }
+  };
+
+  const handleTargetMemberChange = (nextId: string) => {
+    setTargetMemberId(nextId);
+    const node = memberById.get(nextId);
+    if (!node) return;
+    const auto =
+      addMode === "child" ? computeChildGroupCode(node, members) : computeSpouseGroupCode(node);
+    setForm((prev) => ({
+      ...prev,
+      lastName: auto.suggestedLastName || prev.lastName,
+      g1: String(auto.levels[0]),
+      g2: String(auto.levels[1]),
+      g3: String(auto.levels[2]),
+      g4: String(auto.levels[3]),
+      generation: String(auto.generation),
+    }));
+  };
 
   const relatives = useMemo(() => {
     if (!member) return { parents: [], spouses: [], children: [] };
@@ -135,6 +301,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
 
   const theme = getBranchTheme(member?.branch);
   const isFocusRoot = member !== null && focusRootMemberId === member.id;
+  const memberGenNum = member ? getGenerationNumber(member.generation) : 1;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -147,11 +314,24 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
       return;
     }
 
-    const genNum = Number.parseInt(form.generation, 10);
     const parseDigit = (s: string) => {
       const n = Number.parseInt(s, 10);
       return Number.isFinite(n) ? n : 0;
     };
+
+    // Always use live auto-computed hierarchy when in child/spouse add mode
+    const levels = autoGroupResult
+      ? autoGroupResult.levels
+      : ([parseDigit(form.g1), parseDigit(form.g2), parseDigit(form.g3), parseDigit(form.g4)] as [
+          number,
+          number,
+          number,
+          number,
+        ]);
+    const genNum = autoGroupResult
+      ? autoGroupResult.generation
+      : Number.parseInt(form.generation, 10);
+
     const birthTrim = form.birthYear.trim();
     const birthVal: MetaValue =
       /^\d{4}$/.test(birthTrim) ? Number.parseInt(birthTrim, 10) : birthTrim || "-";
@@ -161,10 +341,10 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
       名: firstName || null,
       生まれ年: birthVal,
       マスタF: form.masterFlag.trim() || "4年制",
-      "1世代": parseDigit(form.g1),
-      "2世代": parseDigit(form.g2),
-      "3世代": parseDigit(form.g3),
-      "4世代": parseDigit(form.g4),
+      "1世代": levels[0],
+      "2世代": levels[1],
+      "3世代": levels[2],
+      "4世代": levels[3],
       世代: Number.isFinite(genNum) ? `${genNum}世代` : form.generation,
     };
 
@@ -203,7 +383,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
             {isAdding ? (
               <div className="flex items-center gap-2">
                 <UserPlus className="h-4 w-4 text-indigo-600" />
-                <h2 className="text-sm font-bold text-slate-900">新規メンバー追加（スプレッドシートへ保存）</h2>
+                <h2 className="text-sm font-bold text-slate-900">新規メンバー追加</h2>
               </div>
             ) : (
               <>
@@ -281,13 +461,103 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
                 </div>
               )}
 
+              {/* Smart Relationship & Auto Group Code Selector (when adding) */}
+              {isAdding && (
+                <div className="space-y-2.5 rounded-xl border border-indigo-200 bg-indigo-50/60 p-3">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-900">
+                    <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
+                    <span>追加パターン（グループ自動採番）</span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-1 rounded-lg bg-white p-1 ring-1 ring-indigo-100">
+                    {(
+                      [
+                        { id: "child", label: "子どもを追加", icon: Baby },
+                        { id: "spouse", label: "配偶者を追加", icon: Heart },
+                        { id: "manual", label: "手動指定", icon: Edit3 },
+                      ] as const
+                    ).map(({ id, label, icon: Icon }) => {
+                      const active = addMode === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => handleAddModeChange(id)}
+                          className={`flex items-center justify-center gap-1 rounded-md px-1.5 py-1.5 text-[11px] font-semibold transition ${
+                            active
+                              ? "bg-indigo-600 text-white shadow-xs"
+                              : "text-slate-600 hover:bg-slate-100"
+                          }`}
+                        >
+                          <Icon className="h-3 w-3 shrink-0" />
+                          <span className="truncate">{label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {addMode === "child" && (
+                    <label className="block">
+                      <span className="font-semibold text-indigo-900">親（夫婦）を選択</span>
+                      <select
+                        value={targetMemberId}
+                        onChange={(e) => handleTargetMemberChange(e.target.value)}
+                        className="mt-1 w-full rounded-lg border border-indigo-200 bg-white px-2.5 py-2 text-base focus:border-indigo-500 focus:outline-none sm:text-xs"
+                      >
+                        {parentCandidates.map((p) => (
+                          <option key={p.groupCode} value={p.representativeId}>
+                            {p.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+
+                  {addMode === "spouse" && (
+                    <label className="block">
+                      <span className="font-semibold text-indigo-900">配偶者の相手を選択</span>
+                      <select
+                        value={targetMemberId}
+                        onChange={(e) => handleTargetMemberChange(e.target.value)}
+                        className="mt-1 w-full rounded-lg border border-indigo-200 bg-white px-2.5 py-2 text-base focus:border-indigo-500 focus:outline-none sm:text-xs"
+                      >
+                        {spouseCandidates.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+
+                  {/* Auto-Generated Group Code Preview Badge */}
+                  {autoGroupResult && (
+                    <div className="rounded-lg bg-white px-3 py-2 ring-1 ring-indigo-200/80">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-slate-600">
+                          自動生成グループ
+                        </span>
+                        <span className="rounded-md bg-indigo-600 px-2 py-0.5 font-mono text-xs font-bold text-white">
+                          {autoGroupResult.groupCode}（{autoGroupResult.generation}世代）
+                        </span>
+                      </div>
+                      <div className="mt-1 text-[10px] text-slate-500">
+                        {autoGroupResult.note}（1〜4世代: {autoGroupResult.levels.join(" / ")}）
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="grid grid-cols-2 gap-2">
                 <label className="block">
                   <span className="font-semibold text-slate-600">氏</span>
                   <input
                     type="text"
+                    required
                     value={form.lastName}
                     onChange={(e) => setForm({ ...form, lastName: e.target.value })}
+                    placeholder="例: 伊良波"
                     className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-base focus:border-indigo-500 focus:outline-none sm:text-xs"
                   />
                 </label>
@@ -295,8 +565,10 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
                   <span className="font-semibold text-slate-600">名</span>
                   <input
                     type="text"
+                    required
                     value={form.firstName}
                     onChange={(e) => setForm({ ...form, firstName: e.target.value })}
+                    placeholder="例: はなこ"
                     className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-base focus:border-indigo-500 focus:outline-none sm:text-xs"
                   />
                 </label>
@@ -309,7 +581,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
                     type="text"
                     value={form.birthYear}
                     onChange={(e) => setForm({ ...form, birthYear: e.target.value })}
-                    placeholder="例: 1992 または -"
+                    placeholder="例: 2026 または -"
                     className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 font-mono text-base focus:border-indigo-500 focus:outline-none sm:text-xs"
                   />
                 </label>
@@ -327,42 +599,47 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
                 </label>
               </div>
 
-              <div>
-                <span className="font-semibold text-slate-600">階層コード（1〜4世代）</span>
-                <div className="mt-1 grid grid-cols-4 gap-1.5">
-                  {(
-                    [
-                      { key: "g1", label: "1世代" },
-                      { key: "g2", label: "2世代" },
-                      { key: "g3", label: "3世代" },
-                      { key: "g4", label: "4世代" },
-                    ] as const
-                  ).map(({ key, label }) => (
-                    <label key={key} className="block">
-                      <span className="text-[10px] text-slate-500">{label}</span>
-                      <input
-                        type="number"
-                        min={0}
-                        value={form[key]}
-                        onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-                        className="mt-0.5 w-full rounded-md border border-slate-300 px-2 py-1 font-mono text-base focus:border-indigo-500 focus:outline-none sm:text-xs"
-                      />
-                    </label>
-                  ))}
-                </div>
-              </div>
+              {/* Manual Hierarchy Fields (shown when editing existing member or manual add mode) */}
+              {(!isAdding || addMode === "manual") && (
+                <>
+                  <div>
+                    <span className="font-semibold text-slate-600">階層コード（1〜4世代）</span>
+                    <div className="mt-1 grid grid-cols-4 gap-1.5">
+                      {(
+                        [
+                          { key: "g1", label: "1世代" },
+                          { key: "g2", label: "2世代" },
+                          { key: "g3", label: "3世代" },
+                          { key: "g4", label: "4世代" },
+                        ] as const
+                      ).map(({ key, label }) => (
+                        <label key={key} className="block">
+                          <span className="text-[10px] text-slate-500">{label}</span>
+                          <input
+                            type="number"
+                            min={0}
+                            value={form[key]}
+                            onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+                            className="mt-0.5 w-full rounded-md border border-slate-300 px-2 py-1 font-mono text-base focus:border-indigo-500 focus:outline-none sm:text-xs"
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  </div>
 
-              <label className="block">
-                <span className="font-semibold text-slate-600">世代（数値）</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={10}
-                  value={form.generation}
-                  onChange={(e) => setForm({ ...form, generation: e.target.value })}
-                  className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 font-mono text-base focus:border-indigo-500 focus:outline-none sm:text-xs"
-                />
-              </label>
+                  <label className="block">
+                    <span className="font-semibold text-slate-600">世代（数値）</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={10}
+                      value={form.generation}
+                      onChange={(e) => setForm({ ...form, generation: e.target.value })}
+                      className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 font-mono text-base focus:border-indigo-500 focus:outline-none sm:text-xs"
+                    />
+                  </label>
+                </>
+              )}
 
               {Object.keys(form.extraMeta).length > 0 && (
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
@@ -387,7 +664,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
               )}
 
               <p className="text-[11px] text-slate-500">
-                ※ 保存時にスプレッドシート内へ隠しバックアップシート（`_backup_日時`）が自動作成され、数式列はそのまま保持されます。
+                ※ 保存時にスプレッドシート内へ隠しバックアップ（`_backup_日時`）が自動作成され、`グループ`・`年齢` 等の数式列も自動計算されます。
               </p>
 
               <button
@@ -408,6 +685,34 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
           ) : (
             member && (
               <div className="space-y-4">
+                {/* Quick Add Relative Buttons (when Edit Mode is unlocked) */}
+                {canEdit && (
+                  <div className="flex flex-wrap gap-1.5 rounded-xl border border-indigo-100 bg-indigo-50/50 p-2.5">
+                    {memberGenNum < 4 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onQuickAddRelative({ mode: "child", targetMemberId: member.id })
+                        }
+                        className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700"
+                      >
+                        <Baby className="h-3.5 w-3.5" />
+                        <span>＋子どもを追加</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onQuickAddRelative({ mode: "spouse", targetMemberId: member.id })
+                      }
+                      className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                    >
+                      <Heart className="h-3.5 w-3.5" />
+                      <span>＋配偶者を追加</span>
+                    </button>
+                  </div>
+                )}
+
                 <div className="space-y-2.5">
                   <h3 className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
                     <Users className="h-3.5 w-3.5 text-indigo-600" />
@@ -481,7 +786,9 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
                 </div>
 
                 <div>
-                  <h3 className="mb-2 text-xs font-bold text-slate-700">全属性・スプレッドシート情報</h3>
+                  <h3 className="mb-2 text-xs font-bold text-slate-700">
+                    全属性・スプレッドシート情報
+                  </h3>
                   <dl className="divide-y divide-slate-100 overflow-hidden rounded-lg border border-slate-200 text-xs">
                     {Object.entries(member.meta)
                       .filter(([k]) => !k.startsWith("_") && !IGNORED_HEADERS.has(k))
@@ -513,6 +820,75 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
                     )}
                   </dl>
                 </div>
+
+                {/* Safe Delete Section (only when Edit Mode is unlocked) */}
+                {canEdit && typeof member.meta._row === "number" && (
+                  <div className="border-t border-slate-200 pt-3">
+                    {!confirmingDelete ? (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmingDelete(true)}
+                        disabled={isSaving}
+                        className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50/70 px-3 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 disabled:opacity-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>このメンバーを削除</span>
+                      </button>
+                    ) : (
+                      <div className="space-y-2.5 rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs">
+                        <div className="font-bold text-rose-900">
+                          「{member.name}」（グループ {String(member.meta["グループ"] ?? "-")} / Row{" "}
+                          {String(member.meta._row)}）を削除しますか？
+                        </div>
+
+                        {relatives.children.length > 0 && (
+                          <div className="flex items-start gap-1.5 rounded-lg border border-amber-300 bg-amber-50 p-2 text-[11px] text-amber-900">
+                            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                            <span>
+                              このメンバーには子どもが <strong>{relatives.children.length}名</strong>{" "}
+                              紐づいています。
+                              {relatives.spouses.length === 0
+                                ? "削除すると子どもが孤立ノードになる可能性があります。"
+                                : "配偶者が残るため親子リンクは維持されますが、内容をご確認ください。"}
+                            </span>
+                          </div>
+                        )}
+
+                        <p className="text-[11px] text-rose-800/80">
+                          ※ 削除直前にスプレッドシート内へ隠しバックアップ（`_backup_日時`）が自動作成されます。
+                        </p>
+
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmingDelete(false)}
+                            disabled={isSaving}
+                            className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                          >
+                            キャンセル
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isSaving}
+                            onClick={async () => {
+                              try {
+                                await onDeleteMember(member.meta._row as number, member.name);
+                                setConfirmingDelete(false);
+                              } catch (err) {
+                                setFormError(err instanceof Error ? err.message : String(err));
+                                setConfirmingDelete(false);
+                              }
+                            }}
+                            className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-rose-600 px-3 py-1.5 font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>{isSaving ? "削除中..." : "削除を実行"}</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )
           )}

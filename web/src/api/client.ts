@@ -136,4 +136,21 @@ export const gasClient = {
     });
     return parseGasJson(res);
   },
+
+  async deleteMember(
+    row: number,
+    expectedName: string,
+    token: string,
+    gasUrl?: string
+  ): Promise<{ ok: boolean; deletedName?: string; backupSheet?: string; payload: MembersPayload }> {
+    const target = (gasUrl ?? getConfiguredGasUrl()).trim();
+    if (!target) throw new GasApiError("GAS URL が未設定です", "MISSING_URL");
+    const res = await fetch(target, {
+      method: "POST",
+      redirect: "follow",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ action: "deleteMember", token, row, expectedName }),
+    });
+    return parseGasJson(res);
+  },
 };
