@@ -14,7 +14,16 @@ import {
   type NodeProps,
 } from "@xyflow/react";
 import { toPng, toSvg } from "html-to-image";
-import { ChevronDown, ChevronRight, Focus, Heart, Map as MapIcon, Users, X } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Focus,
+  Heart,
+  Map as MapIcon,
+  Users,
+  X,
+  ZoomIn,
+} from "lucide-react";
 import type { MemberNode, RelationEdge } from "../types";
 import {
   buildCompactFamilyLayout,
@@ -32,8 +41,10 @@ interface FamilyUnitCardData extends Record<string, unknown> {
   hasSearchActive: boolean;
   isCollapsed: boolean;
   hiddenDescendants: number;
+  canQuickFocusBranch: boolean;
   onSelectMember: (id: string) => void;
   onToggleCollapse: (unitId: string) => void;
+  onQuickFocusBranch: (branch: string) => void;
 }
 
 const FamilyUnitNode: React.FC<NodeProps<Node<FamilyUnitCardData>>> = ({ data }) => {
@@ -46,8 +57,10 @@ const FamilyUnitNode: React.FC<NodeProps<Node<FamilyUnitCardData>>> = ({ data })
     hasSearchActive,
     isCollapsed,
     hiddenDescendants,
+    canQuickFocusBranch,
     onSelectMember,
     onToggleCollapse,
+    onQuickFocusBranch,
   } = data;
 
   const theme = getBranchTheme(unit.branch);
@@ -93,14 +106,30 @@ const FamilyUnitNode: React.FC<NodeProps<Node<FamilyUnitCardData>>> = ({ data })
         className="!h-2 !w-2 !border-white !bg-slate-400"
       />
 
-      {/* Card Header: Generation + Group Code */}
+      {/* Card Header: Generation + Group Code + Quick Branch Zoom (Gen 2 in All view) */}
       <div className="flex items-center justify-between gap-1 border-b border-slate-100 px-2.5 py-1">
         <span
           className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${theme.badgeBg} ${theme.badgeText}`}
         >
           {unit.generation}世代
         </span>
-        <span className="font-mono text-[10px] text-slate-400">{unit.groupCode}</span>
+        <div className="flex items-center gap-1">
+          {canQuickFocusBranch && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onQuickFocusBranch(unit.branch);
+              }}
+              className={`nodrag nopan inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-bold transition ${theme.badgeBg} ${theme.badgeText} hover:opacity-80`}
+              title="この系統だけ拡大表示"
+            >
+              <ZoomIn className="h-2.5 w-2.5" />
+              <span>拡大</span>
+            </button>
+          )}
+          <span className="font-mono text-[10px] text-slate-400">{unit.groupCode}</span>
+        </div>
       </div>
 
       {/* Member Rows (1 for individual, 2 stacked for couple) */}
@@ -234,6 +263,7 @@ export interface TreeCanvasProps {
   members: MemberNode[];
   edges: RelationEdge[];
   branchFilter: string;
+  activeBranchTitle?: string | null;
   selectedId: string | null;
   lineage: LineageSet | null;
   searchQuery: string;
@@ -246,6 +276,7 @@ export interface TreeCanvasProps {
   exportRequest: { format: "png" | "svg"; seq: number } | null;
   onSelectMember: (id: string | null) => void;
   onToggleCollapse: (unitId: string) => void;
+  onBranchFilterChange: (branch: string) => void;
   onClearFocusRoot: () => void;
   onExportComplete: (message: string) => void;
 }
@@ -253,6 +284,7 @@ export interface TreeCanvasProps {
 const TreeCanvasInner: React.FC<TreeCanvasProps> = ({
   members,
   branchFilter,
+  activeBranchTitle,
   selectedId,
   lineage,
   searchQuery,
@@ -265,6 +297,7 @@ const TreeCanvasInner: React.FC<TreeCanvasProps> = ({
   exportRequest,
   onSelectMember,
   onToggleCollapse,
+  onBranchFilterChange,
   onClearFocusRoot,
   onExportComplete,
 }) => {
@@ -320,8 +353,11 @@ const TreeCanvasInner: React.FC<TreeCanvasProps> = ({
           hasSearchActive,
           isCollapsed: collapsedUnitIds.has(unit.unitId),
           hiddenDescendants: layout.hiddenDescendantCountByUnit.get(unit.unitId) ?? 0,
+          canQuickFocusBranch:
+            branchFilter === "ALL" && !focusRootMemberId && unit.generation === 2,
           onSelectMember: (id) => onSelectMember(id),
           onToggleCollapse,
+          onQuickFocusBranch: (b) => onBranchFilterChange(b),
         } satisfies FamilyUnitCardData,
       });
     }
@@ -334,8 +370,11 @@ const TreeCanvasInner: React.FC<TreeCanvasProps> = ({
     matchedIds,
     hasSearchActive,
     collapsedUnitIds,
+    branchFilter,
+    focusRootMemberId,
     onSelectMember,
     onToggleCollapse,
+    onBranchFilterChange,
   ]);
 
   const rfEdges = useMemo<Edge[]>(() => {
@@ -458,6 +497,26 @@ const TreeCanvasInner: React.FC<TreeCanvasProps> = ({
           >
             <X className="h-3 w-3" />
             <span>全体に戻す</span>
+          </button>
+        </div>
+      )}
+
+      {!focusRootMember && branchFilter !== "ALL" && (
+        <div className="absolute top-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-slate-200 bg-white/95 px-4 py-1.5 text-xs shadow-md backdrop-blur">
+          <span
+            className="h-2.5 w-2.5 rounded-full"
+            style={{ backgroundColor: getBranchTheme(branchFilter).dot }}
+          />
+          <span className="font-bold text-slate-800">
+            {activeBranchTitle ?? branchFilter} を表示中
+          </span>
+          <button
+            type="button"
+            onClick={() => onBranchFilterChange("ALL")}
+            className="flex items-center gap-0.5 rounded-full bg-slate-100 px-2.5 py-0.5 font-semibold text-slate-700 hover:bg-slate-200"
+          >
+            <X className="h-3 w-3" />
+            <span>全員表示に戻す</span>
           </button>
         </div>
       )}

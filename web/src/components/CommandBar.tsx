@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  Check,
   Download,
   Eye,
   GitFork,
@@ -14,15 +15,23 @@ import {
   Settings,
   Table2,
   UnfoldVertical,
+  Users,
   X,
 } from "lucide-react";
 import type { MemberNode, ParseWarning, ViewMode } from "../types";
 import { getBranchTheme } from "../utils/lineage";
 
+export interface BranchOption {
+  id: string; // canonical branch string e.g. "1系統 (山内)"
+  title: string; // intuitive family title e.g. "山内家" / "当真つぐお家"
+  subtitle: string; // Gen 2 couple first names e.g. "きよひで・けいこ"
+  count: number;
+}
+
 interface CommandBarProps {
   members: MemberNode[];
   matchedMembers: MemberNode[];
-  branches: { name: string; count: number }[];
+  branches: BranchOption[];
   branchFilter: string;
   onBranchFilterChange: (branch: string) => void;
   searchQuery: string;
@@ -406,42 +415,99 @@ export const CommandBar: React.FC<CommandBarProps> = ({
         </div>
       </div>
 
-      {/* Row 2: One-Tap Branch Focus Pills (makes mobile & wide-tree browsing effortless!) */}
+      {/* Row 2: Intuitive Visual Branch Selector Bar */}
       {branches.length > 0 && (
-        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-slate-100 bg-slate-50/80 px-3 py-1.5">
-          <span className="shrink-0 text-[11px] font-semibold text-slate-500">系統:</span>
+        <div className="no-scrollbar flex items-stretch gap-2 overflow-x-auto border-t border-slate-100 bg-slate-50/90 px-3 py-2">
+          {/* Show All Card Button */}
           <button
             type="button"
             onClick={() => onBranchFilterChange("ALL")}
-            className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+            className={`flex shrink-0 items-center gap-2 rounded-xl border px-3 py-1.5 text-left transition ${
               branchFilter === "ALL"
-                ? "bg-slate-900 text-white shadow-xs"
-                : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100"
+                ? "border-slate-900 bg-slate-900 text-white shadow-sm"
+                : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-100"
             }`}
           >
-            全体 ({members.length})
-          </button>
-          {branches.map((b) => {
-            const theme = getBranchTheme(b.name);
-            const active = branchFilter === b.name;
-            return (
-              <button
-                key={b.name}
-                type="button"
-                onClick={() => onBranchFilterChange(b.name)}
-                className={`flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
-                  active
-                    ? "bg-indigo-600 text-white shadow-xs"
-                    : `${theme.badgeBg} ${theme.badgeText} hover:opacity-85`
+            <Users
+              className={`h-4 w-4 shrink-0 ${
+                branchFilter === "ALL" ? "text-white" : "text-slate-400"
+              }`}
+            />
+            <div className="leading-tight">
+              <div className="flex items-center gap-1.5 text-xs font-bold">
+                <span>全員表示</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.2 text-[10px] font-semibold ${
+                    branchFilter === "ALL"
+                      ? "bg-white/20 text-white"
+                      : "bg-slate-100 text-slate-600"
+                  }`}
+                >
+                  {members.length}名
+                </span>
+              </div>
+              <div
+                className={`text-[10px] ${
+                  branchFilter === "ALL" ? "text-slate-300" : "text-slate-400"
                 }`}
               >
-                <span
-                  className="h-2 w-2 rounded-full"
-                  style={{ backgroundColor: active ? "#ffffff" : theme.dot }}
-                />
-                <span>
-                  {b.name} ({b.count})
-                </span>
+                すべての系統
+              </div>
+            </div>
+          </button>
+
+          {/* Branch Cards matched to Tree Colors */}
+          {branches.map((b) => {
+            const theme = getBranchTheme(b.id);
+            const active = branchFilter === b.id;
+            return (
+              <button
+                key={b.id}
+                type="button"
+                onClick={() => onBranchFilterChange(active ? "ALL" : b.id)}
+                style={
+                  active
+                    ? { backgroundColor: theme.accent, borderColor: theme.accent }
+                    : { borderLeftColor: theme.accent, borderLeftWidth: 4 }
+                }
+                className={`group flex shrink-0 items-center gap-2 rounded-xl border px-3 py-1.5 text-left transition ${
+                  active
+                    ? "text-white shadow-md ring-2 ring-slate-900/10"
+                    : "border-slate-200 bg-white text-slate-800 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-xs"
+                }`}
+                title={active ? "クリックで全員表示に戻す" : `${b.title}だけを表示`}
+              >
+                <div className="min-w-0 leading-tight">
+                  <div className="flex items-center gap-1.5">
+                    {active ? (
+                      <Check className="h-3.5 w-3.5 shrink-0 stroke-[3] text-white" />
+                    ) : (
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: theme.dot }}
+                      />
+                    )}
+                    <span className="truncate text-xs font-bold">{b.title}</span>
+                    <span
+                      className={`rounded-full px-1.5 py-0.2 text-[10px] font-semibold ${
+                        active
+                          ? "bg-white/25 text-white"
+                          : `${theme.badgeBg} ${theme.badgeText}`
+                      }`}
+                    >
+                      {b.count}名
+                    </span>
+                  </div>
+                  {b.subtitle && (
+                    <div
+                      className={`mt-0.5 truncate pl-4 text-[10px] ${
+                        active ? "text-white/90" : "text-slate-500"
+                      }`}
+                    >
+                      {b.subtitle}
+                    </div>
+                  )}
+                </div>
               </button>
             );
           })}

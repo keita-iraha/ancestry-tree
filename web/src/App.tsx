@@ -8,7 +8,7 @@ import {
   saveGasUrl,
   setStoredEditToken,
 } from "./api/client";
-import { CommandBar } from "./components/CommandBar";
+import { CommandBar, type BranchOption } from "./components/CommandBar";
 import { InspectorDrawer } from "./components/InspectorDrawer";
 import { MatrixView } from "./components/MatrixView";
 import { TableView } from "./components/TableView";
@@ -104,17 +104,51 @@ export const App: React.FC = () => {
   const serverSupportsEdit = Boolean(payload?.canEdit);
   const isEditUnlocked = serverSupportsEdit && editToken.length > 0;
 
-  const branches = useMemo(() => {
-    const counts = new Map<string, number>();
+  const branches = useMemo<BranchOption[]>(() => {
+    const byBranch = new Map<string, typeof members>();
     for (const m of members) {
       if (getGenerationNumber(m.generation) === 1) continue;
       const b = m.branch ?? "未分類";
-      counts.set(b, (counts.get(b) ?? 0) + 1);
+      const list = byBranch.get(b) ?? [];
+      list.push(m);
+      byBranch.set(b, list);
     }
-    return Array.from(counts.entries())
+
+    // Count Gen 2 surnames to decide "山内家" vs "当真つぐお家"
+    const gen2ByBranch = new Map<string, typeof members>();
+    const surnameFreq = new Map<string, number>();
+    for (const [b, list] of byBranch.entries()) {
+      const gen2 = list.filter((m) => getGenerationNumber(m.generation) === 2);
+      gen2ByBranch.set(b, gen2);
+      const surname = String(gen2[0]?.meta["氏"] ?? "").trim();
+      if (surname) surnameFreq.set(surname, (surnameFreq.get(surname) ?? 0) + 1);
+    }
+
+    return Array.from(byBranch.entries())
       .sort(([a], [b]) => a.localeCompare(b, "ja"))
-      .map(([name, count]) => ({ name, count }));
+      .map(([id, list]) => {
+        const gen2 = gen2ByBranch.get(id) ?? [];
+        const surname = String(gen2[0]?.meta["氏"] ?? "").trim();
+        const firstNames = gen2
+          .map((m) => String(m.meta["名"] ?? "").trim())
+          .filter(Boolean);
+
+        let title = id;
+        if (surname) {
+          title =
+            (surnameFreq.get(surname) ?? 0) > 1 && firstNames[0]
+              ? `${surname}${firstNames[0]}家`
+              : `${surname}家`;
+        }
+        const subtitle = firstNames.join("・");
+        return { id, title, subtitle, count: list.length };
+      });
   }, [members]);
+
+  const activeBranchTitle = useMemo(
+    () => branches.find((b) => b.id === branchFilter)?.title ?? null,
+    [branches, branchFilter]
+  );
 
   const matchedMembers = useMemo(
     () => members.filter((m) => matchesSearch(m, searchQuery)),
@@ -406,6 +440,7 @@ export const App: React.FC = () => {
               members={members}
               edges={edges}
               branchFilter={branchFilter}
+              activeBranchTitle={activeBranchTitle}
               selectedId={selectedId}
               lineage={lineage}
               searchQuery={searchQuery}
@@ -418,6 +453,10 @@ export const App: React.FC = () => {
               exportRequest={exportRequest}
               onSelectMember={(id) => handleSelectMember(id, false)}
               onToggleCollapse={handleToggleCollapse}
+              onBranchFilterChange={(b) => {
+                setFocusRootMemberId(null);
+                setBranchFilter(b);
+              }}
               onClearFocusRoot={() => setFocusRootMemberId(null)}
               onExportComplete={(msg) => showToast("info", msg)}
             />
