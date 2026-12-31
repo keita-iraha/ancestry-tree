@@ -9,7 +9,7 @@
  * - EDIT_TOKEN:     編集・追加API (doPost) を許可するための合言葉（未設定時は完全閲覧専用）
  */
 
-var DEFAULT_SPREADSHEET_ID = "1-LfKUdvlU88m7GQzuoZIUn4MeZ8G34sg";
+var DEFAULT_SPREADSHEET_ID = "";
 
 var COLUMN_MAP = {
   sheetName: "一覧",
