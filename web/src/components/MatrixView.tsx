@@ -1,13 +1,7 @@
 import React, { useMemo } from "react";
-import { Coins, Crown, Users } from "lucide-react";
+import { Crown, Users } from "lucide-react";
 import type { MemberNode } from "../types";
-import {
-  formatOtoshidama,
-  getBranchTheme,
-  getGenerationNumber,
-  parseOtoshidamaNumber,
-  type LineageSet,
-} from "../utils/lineage";
+import { getBranchTheme, getGenerationNumber, type LineageSet } from "../utils/lineage";
 
 interface MatrixViewProps {
   members: MemberNode[];
@@ -27,7 +21,6 @@ interface BranchColumn {
     parents: MemberNode[];
     children: MemberNode[];
   }[];
-  otoshidamaTotal: number;
   memberCount: number;
 }
 
@@ -42,7 +35,7 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
 }) => {
   const hasSearch = searchQuery.trim().length > 0;
 
-  const { gen1Members, branchColumns, orphanMembers, grandOtoshidama } = useMemo(() => {
+  const { gen1Members, branchColumns, orphanMembers } = useMemo(() => {
     const gen1: MemberNode[] = [];
     const byBranch = new Map<string, MemberNode[]>();
     const orphans: MemberNode[] = [];
@@ -100,26 +93,18 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
         gen3Families.push({ groupCode: "未接続", parents: [], children: unassignedGen4 });
       }
 
-      const otoshidamaTotal = bMembers.reduce(
-        (sum, m) => sum + parseOtoshidamaNumber(m.meta["お年玉金額"]),
-        0
-      );
-
       return {
         branch,
         gen2Members,
         gen3Families,
-        otoshidamaTotal,
         memberCount: bMembers.length,
       };
     });
 
-    const total = members.reduce((sum, m) => sum + parseOtoshidamaNumber(m.meta["お年玉金額"]), 0);
     return {
       gen1Members: gen1,
       branchColumns: columns,
       orphanMembers: orphans,
-      grandOtoshidama: total,
     };
   }, [members]);
 
@@ -137,8 +122,7 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
       (lineage !== null && !isHighlighted) || (lineage === null && hasSearch && !isMatch);
 
     const age = member.meta["年齢"];
-    const attr = member.meta["属性"];
-    const otoshidama = formatOtoshidama(member.meta["お年玉金額"]);
+    const birthYear = member.meta["生まれ年"];
 
     return (
       <button
@@ -159,21 +143,20 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
             {String(member.meta["グループ"] ?? `#${member.id}`)}
           </span>
         </div>
-        <div className="mt-1 flex flex-wrap items-center gap-1 text-[10px]">
-          {age && age !== "-" && (
-            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-700">{String(age)}</span>
-          )}
-          {attr && attr !== "-" && (
-            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-600">
-              {String(attr)}
-            </span>
-          )}
-          {otoshidama && (
-            <span className="ml-auto rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-800">
-              {otoshidama}
-            </span>
-          )}
-        </div>
+        {(age && age !== "-") || (birthYear && birthYear !== "-") ? (
+          <div className="mt-1 flex flex-wrap items-center gap-1 text-[10px]">
+            {age && age !== "-" && (
+              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-700">
+                {String(age)}
+              </span>
+            )}
+            {birthYear && birthYear !== "-" && (
+              <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-500">
+                {String(birthYear)}年生
+              </span>
+            )}
+          </div>
+        ) : null}
       </button>
     );
   };
@@ -181,25 +164,16 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
   return (
     <div className="h-full overflow-auto bg-slate-50 p-4">
       <div className="mx-auto max-w-[1600px] space-y-4">
-        {/* Gen 1 + Grand Otoshidama Summary */}
-        <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-indigo-200 bg-white p-4 shadow-xs">
-          <div className="min-w-[260px] flex-1">
-            <div className="mb-2 flex items-center gap-2">
-              <Crown className="h-4 w-4 text-indigo-600" />
-              <h2 className="text-xs font-bold text-indigo-900">1世代 — 本家（ルート）</h2>
-            </div>
-            <div className="grid max-w-xl grid-cols-1 gap-2 sm:grid-cols-2">
-              {gen1Members.map((m) => renderMemberChip(m))}
-            </div>
+        <section className="rounded-xl border border-indigo-200 bg-white p-4 shadow-xs">
+          <div className="mb-2 flex items-center gap-2">
+            <Crown className="h-4 w-4 text-indigo-600" />
+            <h2 className="text-xs font-bold text-indigo-900">1世代 — 本家（ルート）</h2>
           </div>
-
-          <div className="flex items-center gap-2 rounded-xl bg-amber-50 px-4 py-2.5 text-xs font-bold text-amber-900 ring-1 ring-amber-200">
-            <Coins className="h-4 w-4 text-amber-600" />
-            <span>お年玉合計: {grandOtoshidama.toLocaleString("ja-JP")}円</span>
+          <div className="grid max-w-xl grid-cols-1 gap-2 sm:grid-cols-2">
+            {gen1Members.map((m) => renderMemberChip(m))}
           </div>
         </section>
 
-        {/* Branch Columns */}
         <div
           className={`grid grid-cols-1 gap-4 ${
             visibleColumns.length === 1
@@ -224,16 +198,13 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
                       {col.memberCount}名
                     </span>
                   </div>
-                  {col.otoshidamaTotal > 0 && (
-                    <p className="mt-0.5 text-[11px] font-medium text-amber-700">
-                      お年玉小計: {col.otoshidamaTotal.toLocaleString("ja-JP")}円
-                    </p>
-                  )}
                 </div>
 
                 <div className={`border-b border-slate-100 p-3 ${theme.bg}`}>
                   <div className="mb-1.5 text-[10px] font-bold text-slate-500">2世代</div>
-                  <div className="space-y-1.5">{col.gen2Members.map((m) => renderMemberChip(m))}</div>
+                  <div className="space-y-1.5">
+                    {col.gen2Members.map((m) => renderMemberChip(m))}
+                  </div>
                 </div>
 
                 <div className="flex-1 divide-y divide-slate-100 p-3">

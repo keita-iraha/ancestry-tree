@@ -18,7 +18,6 @@ import { ChevronDown, ChevronRight, Focus, Heart, Users, X } from "lucide-react"
 import type { MemberNode, RelationEdge } from "../types";
 import {
   buildCompactFamilyLayout,
-  formatOtoshidama,
   getBranchTheme,
   type FamilyUnit,
   type LineageSet,
@@ -110,8 +109,7 @@ const FamilyUnitNode: React.FC<NodeProps<Node<FamilyUnitCardData>>> = ({ data })
           const isSelected = member.id === selectedId;
           const isSearchHit = hasSearchActive && matchedIds.has(member.id);
           const age = member.meta["年齢"];
-          const attr = member.meta["属性"];
-          const otoshidama = formatOtoshidama(member.meta["お年玉金額"]);
+          const birthYear = member.meta["生まれ年"];
 
           let roleBadge: { label: string; cls: string } | null = null;
           if (lineage) {
@@ -161,23 +159,20 @@ const FamilyUnitNode: React.FC<NodeProps<Node<FamilyUnitCardData>>> = ({ data })
                 )}
               </div>
 
-              <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px]">
-                {age && age !== "-" && (
-                  <span className="rounded bg-slate-100 px-1.5 py-0.2 font-medium text-slate-700">
-                    {String(age)}
-                  </span>
-                )}
-                {attr && attr !== "-" && (
-                  <span className="max-w-[82px] truncate rounded bg-slate-100 px-1.5 py-0.2 text-slate-600">
-                    {String(attr)}
-                  </span>
-                )}
-                {otoshidama && (
-                  <span className="rounded bg-amber-100 px-1.5 py-0.2 font-bold text-amber-800">
-                    {otoshidama}
-                  </span>
-                )}
-              </div>
+              {(age && age !== "-") || (birthYear && birthYear !== "-") ? (
+                <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px]">
+                  {age && age !== "-" && (
+                    <span className="rounded bg-slate-100 px-1.5 py-0.2 font-medium text-slate-700">
+                      {String(age)}
+                    </span>
+                  )}
+                  {birthYear && birthYear !== "-" && (
+                    <span className="rounded bg-slate-100 px-1.5 py-0.2 font-mono text-slate-500">
+                      {String(birthYear)}年生
+                    </span>
+                  )}
+                </div>
+              ) : null}
             </button>
           );
         })}

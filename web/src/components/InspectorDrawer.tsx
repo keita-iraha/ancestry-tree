@@ -11,7 +11,7 @@ import {
   X,
 } from "lucide-react";
 import type { MemberNode, MetaValue, RelationEdge } from "../types";
-import { formatOtoshidama, getBranchTheme, getGenerationNumber } from "../utils/lineage";
+import { getBranchTheme, getGenerationNumber } from "../utils/lineage";
 
 interface InspectorDrawerProps {
   member: MemberNode | null;
@@ -30,7 +30,8 @@ interface InspectorDrawerProps {
   onAddMember: (meta: Record<string, MetaValue>) => Promise<void>;
 }
 
-const FORMULA_HEADERS = new Set(["＃", "グループ", "年齢", "属性", "お年玉金額", "Concatinate"]);
+const FORMULA_HEADERS = new Set(["＃", "グループ", "年齢", "Concatinate"]);
+const IGNORED_HEADERS = new Set(["属性", "お年玉金額"]);
 const CORE_EDIT_HEADERS = new Set([
   "氏",
   "名",
@@ -59,7 +60,7 @@ interface FormState {
 function buildFormFromMember(member: MemberNode | null, headers: string[]): FormState {
   const extraMeta: Record<string, string> = {};
   for (const h of headers) {
-    if (!FORMULA_HEADERS.has(h) && !CORE_EDIT_HEADERS.has(h)) {
+    if (!FORMULA_HEADERS.has(h) && !CORE_EDIT_HEADERS.has(h) && !IGNORED_HEADERS.has(h)) {
       const val = member?.meta[h];
       extraMeta[h] = val !== null && val !== undefined ? String(val) : "";
     }
@@ -483,14 +484,9 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
                   <h3 className="mb-2 text-xs font-bold text-slate-700">全属性・スプレッドシート情報</h3>
                   <dl className="divide-y divide-slate-100 overflow-hidden rounded-lg border border-slate-200 text-xs">
                     {Object.entries(member.meta)
-                      .filter(([k]) => !k.startsWith("_"))
+                      .filter(([k]) => !k.startsWith("_") && !IGNORED_HEADERS.has(k))
                       .map(([k, v]) => {
-                        const display =
-                          k === "お年玉金額"
-                            ? formatOtoshidama(v) ?? (v !== null ? String(v) : "-")
-                            : v !== null && v !== undefined
-                              ? String(v)
-                              : "-";
+                        const display = v !== null && v !== undefined ? String(v) : "-";
                         const isFormula = FORMULA_HEADERS.has(k);
                         return (
                           <div

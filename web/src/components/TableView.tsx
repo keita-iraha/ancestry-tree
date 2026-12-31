@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { AlertTriangle, ArrowDown, ArrowUp } from "lucide-react";
 import type { MemberNode, ParseWarning } from "../types";
-import { formatOtoshidama, getBranchTheme, type LineageSet } from "../utils/lineage";
+import { getBranchTheme, type LineageSet } from "../utils/lineage";
 
 interface TableViewProps {
   headers: string[];
@@ -92,23 +92,25 @@ export const TableView: React.FC<TableViewProps> = ({
                       ))}
                   </span>
                 </th>
-                {headers.map((h) => (
-                  <th
-                    key={h}
-                    onClick={() => toggleSort(h)}
-                    className="cursor-pointer px-3 py-2.5 whitespace-nowrap hover:bg-slate-200/70"
-                  >
-                    <span className="inline-flex items-center gap-1">
-                      {h}
-                      {sortCol === h &&
-                        (sortDir === "asc" ? (
-                          <ArrowUp className="h-3 w-3" />
-                        ) : (
-                          <ArrowDown className="h-3 w-3" />
-                        ))}
-                    </span>
-                  </th>
-                ))}
+                    {headers
+                      .filter((h) => h !== "属性" && h !== "お年玉金額")
+                      .map((h) => (
+                        <th
+                          key={h}
+                          onClick={() => toggleSort(h)}
+                          className="cursor-pointer px-3 py-2.5 whitespace-nowrap hover:bg-slate-200/70"
+                        >
+                          <span className="inline-flex items-center gap-1">
+                            {h}
+                            {sortCol === h &&
+                              (sortDir === "asc" ? (
+                                <ArrowUp className="h-3 w-3" />
+                              ) : (
+                                <ArrowDown className="h-3 w-3" />
+                              ))}
+                          </span>
+                        </th>
+                      ))}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 bg-white">
@@ -150,28 +152,24 @@ export const TableView: React.FC<TableViewProps> = ({
                         {m.branch ?? "-"}
                       </span>
                     </td>
-                    {headers.map((h) => {
-                      const raw = m.meta[h];
-                      const display =
-                        h === "お年玉金額"
-                          ? formatOtoshidama(raw) ??
-                            (raw !== null && raw !== undefined ? String(raw) : "-")
-                          : raw !== null && raw !== undefined
-                            ? String(raw)
-                            : "-";
-                      return (
-                        <td
-                          key={h}
-                          className={`px-3 py-2 whitespace-nowrap ${
-                            h === "グループ" || h === "＃" || h === "生まれ年"
-                              ? "font-mono text-slate-600"
-                              : "text-slate-800"
-                          }`}
-                        >
-                          {display}
-                        </td>
-                      );
-                    })}
+                    {headers
+                      .filter((h) => h !== "属性" && h !== "お年玉金額")
+                      .map((h) => {
+                        const raw = m.meta[h];
+                        const display = raw !== null && raw !== undefined ? String(raw) : "-";
+                        return (
+                          <td
+                            key={h}
+                            className={`px-3 py-2 whitespace-nowrap ${
+                              h === "グループ" || h === "＃" || h === "生まれ年"
+                                ? "font-mono text-slate-600"
+                                : "text-slate-800"
+                            }`}
+                          >
+                            {display}
+                          </td>
+                        );
+                      })}
                   </tr>
                 );
               })}

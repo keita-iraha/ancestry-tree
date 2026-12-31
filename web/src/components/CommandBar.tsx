@@ -126,7 +126,7 @@ export const CommandBar: React.FC<CommandBarProps> = ({
                   searchInputRef.current?.blur();
                 }
               }}
-              placeholder="氏名・系統・属性で検索..."
+              placeholder="氏名・系統・年齢・グループで検索..."
               className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pr-16 pl-8 text-base text-slate-800 placeholder-slate-400 transition focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100 focus:outline-none sm:text-xs"
             />
             {searchQuery && (
@@ -167,8 +167,7 @@ export const CommandBar: React.FC<CommandBarProps> = ({
                             <div className="min-w-0">
                               <div className="truncate font-semibold text-slate-800">{m.name}</div>
                               <div className="truncate text-[10px] text-slate-500">
-                                {m.meta["グループ"] ?? "-"} ・ {m.meta["年齢"] ?? "-"} ・{" "}
-                                {m.meta["属性"] ?? "-"}
+                                {m.meta["グループ"] ?? "-"} ・ {m.meta["年齢"] ?? "-"}
                               </div>
                             </div>
                             <span

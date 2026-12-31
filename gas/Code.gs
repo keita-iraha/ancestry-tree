@@ -24,17 +24,18 @@ var COLUMN_MAP = {
   branch: "2世代",
   birthYear: "生まれ年",
   age: "年齢",
-  attribute: "属性",
-  otoshidama: "お年玉金額",
   masterFlag: "マスタF",
+};
+
+var IGNORED_COLUMNS = {
+  "属性": true,
+  "お年玉金額": true,
 };
 
 var FORMULA_COLUMNS = {
   "＃": true,
   "グループ": true,
   "年齢": true,
-  "属性": true,
-  "お年玉金額": true,
   "Concatinate": true,
 };
 
@@ -210,6 +211,7 @@ function buildMembersPayload_() {
     var hVal = normalizeCellValue_(headerRowArr[c]);
     if (hVal !== null) {
       var hName = String(hVal).trim();
+      if (IGNORED_COLUMNS[hName]) continue;
       headers.push(hName);
       headerColMap[hName] = c;
     }
