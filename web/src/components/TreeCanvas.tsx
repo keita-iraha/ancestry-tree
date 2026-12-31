@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Background,
   BackgroundVariant,
@@ -14,7 +14,7 @@ import {
   type NodeProps,
 } from "@xyflow/react";
 import { toPng, toSvg } from "html-to-image";
-import { ChevronDown, ChevronRight, Focus, Heart, Users, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Focus, Heart, Map as MapIcon, Users, X } from "lucide-react";
 import type { MemberNode, RelationEdge } from "../types";
 import {
   buildCompactFamilyLayout,
@@ -269,6 +269,7 @@ const TreeCanvasInner: React.FC<TreeCanvasProps> = ({
   onExportComplete,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const [showMiniMap, setShowMiniMap] = useState(false);
   const { fitView, setCenter, setViewport } = useReactFlow();
   const hasSearchActive = searchQuery.trim().length > 0;
 
@@ -308,6 +309,8 @@ const TreeCanvasInner: React.FC<TreeCanvasProps> = ({
         id: unit.unitId,
         type: "familyUnit",
         position: pos,
+        width: size.width,
+        height: size.height,
         data: {
           unit,
           width: size.width,
@@ -459,7 +462,7 @@ const TreeCanvasInner: React.FC<TreeCanvasProps> = ({
         </div>
       )}
 
-      <div className="pointer-events-none absolute bottom-3 left-14 z-10 hidden items-center gap-3 rounded-lg border border-slate-200 bg-white/90 px-3 py-1.5 text-[11px] text-slate-600 shadow-xs backdrop-blur md:flex">
+      <div className="absolute bottom-3 left-14 z-10 hidden items-center gap-3 rounded-lg border border-slate-200 bg-white/90 px-3 py-1.5 text-[11px] text-slate-600 shadow-xs backdrop-blur md:flex">
         <span className="flex items-center gap-1">
           <Heart className="h-3 w-3 fill-rose-400 text-rose-400" />
           夫婦ペア
@@ -473,6 +476,19 @@ const TreeCanvasInner: React.FC<TreeCanvasProps> = ({
           子孫
         </span>
         <span className="text-slate-400">名前タップで系譜ハイライト・上の系統タブで拡大表示</span>
+        <button
+          type="button"
+          onClick={() => setShowMiniMap((v) => !v)}
+          className={`ml-1 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium transition ${
+            showMiniMap
+              ? "bg-indigo-100 text-indigo-700"
+              : "text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+          }`}
+          title="ミニマップの表示切替"
+        >
+          <MapIcon className="h-3 w-3" />
+          <span>ミニマップ</span>
+        </button>
       </div>
 
       <ReactFlow
@@ -490,16 +506,19 @@ const TreeCanvasInner: React.FC<TreeCanvasProps> = ({
       >
         <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="#cbd5e1" />
         <Controls showInteractive={false} className="!mb-3 sm:!mb-0" />
-        <MiniMap
-          pannable
-          zoomable
-          nodeColor={(node) => {
-            if (node.id === "__orphan_area__") return "#fde68a";
-            const d = node.data as FamilyUnitCardData | undefined;
-            return getBranchTheme(d?.unit?.branch).dot;
-          }}
-          className="!hidden !rounded-lg !border !border-slate-200 !bg-white/95 !shadow-md sm:!block"
-        />
+        {showMiniMap && (
+          <MiniMap
+            pannable
+            zoomable
+            maskColor="rgba(15, 23, 42, 0.08)"
+            nodeColor={(node) => {
+              if (node.id === "__orphan_area__") return "#fde68a";
+              const d = node.data as FamilyUnitCardData | undefined;
+              return getBranchTheme(d?.unit?.branch).dot;
+            }}
+            className="!hidden !rounded-lg !border !border-slate-200 !bg-white/95 !shadow-md sm:!block"
+          />
+        )}
       </ReactFlow>
     </div>
   );
